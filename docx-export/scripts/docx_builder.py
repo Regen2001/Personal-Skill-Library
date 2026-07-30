@@ -102,8 +102,18 @@ def set_paragraph_spacing(para, line_spacing_pt: float = 28,
     pf.space_after = Pt(after_pt)
 
 
-def set_first_line_indent(para, chars: int = 2) -> None:
-    """Set first-line indent via XML (1 char ≈ 420 twips at 16 pt)."""
+def set_first_line_indent(para, chars: int = 2, size_pt: float = 16) -> None:
+    """Set first-line indent by character count (font-size aware).
+
+    Uses Word's standard ``w:firstLineChars`` attribute (value = chars * 100),
+    which lets Word compute the indent from the run's actual font size, so the
+    indent is always exactly ``chars`` characters regardless of font size.
+    A ``w:firstLine`` absolute value (chars * size_pt * 20 twips) is also set as
+    a fallback for viewers that ignore ``firstLineChars``.
+
+    Previously this used a fixed ``chars * 420`` twips, which is only correct at
+    ~21 pt; at 16 pt (三号) it indented ~2.6 chars instead of 2.
+    """
     pPr = para._element.find(qn("w:pPr"))
     if pPr is None:
         pPr = OxmlElement("w:pPr")
@@ -112,11 +122,19 @@ def set_first_line_indent(para, chars: int = 2) -> None:
     if ind is None:
         ind = OxmlElement("w:ind")
         pPr.append(ind)
-    ind.set(qn("w:firstLine"), str(chars * 420))
+    ind.set(qn("w:firstLineChars"), str(int(chars * 100)))
+    ind.set(qn("w:firstLine"), str(int(chars * size_pt * 20)))
 
 
-def set_indent(para, left_chars: int = 0, right_chars: int = 0) -> None:
-    """Set left and/or right paragraph indent by character count."""
+def set_indent(para, left_chars: int = 0, right_chars: int = 0,
+               size_pt: float = 16) -> None:
+    """Set left and/or right paragraph indent by character count (font-size aware).
+
+    Uses Word's ``w:leftChars`` / ``w:rightChars`` (value = chars * 100) so the
+    indent tracks the run's actual font size, with ``w:left`` / ``w:right``
+    absolute twips (chars * size_pt * 20) as a fallback. Previously a fixed
+    ``chars * 420`` twips was used, which was wrong at non-21pt font sizes.
+    """
     pPr = para._element.find(qn("w:pPr"))
     if pPr is None:
         pPr = OxmlElement("w:pPr")
@@ -126,9 +144,11 @@ def set_indent(para, left_chars: int = 0, right_chars: int = 0) -> None:
         ind = OxmlElement("w:ind")
         pPr.append(ind)
     if left_chars:
-        ind.set(qn("w:left"), str(left_chars * 420))
+        ind.set(qn("w:leftChars"), str(int(left_chars * 100)))
+        ind.set(qn("w:left"), str(int(left_chars * size_pt * 20)))
     if right_chars:
-        ind.set(qn("w:right"), str(right_chars * 420))
+        ind.set(qn("w:rightChars"), str(int(right_chars * 100)))
+        ind.set(qn("w:right"), str(int(right_chars * size_pt * 20)))
 
 
 def set_line_spacing_xml(para, line_emu: int = 560) -> None:
@@ -188,9 +208,9 @@ def add_para(
     set_line_spacing_xml(p)
     set_paragraph_spacing(p, 28, spacing_before, spacing_after)
     if first_line_indent:
-        set_first_line_indent(p, first_line_indent)
+        set_first_line_indent(p, first_line_indent, size_pt=size)
     if left_chars or right_chars:
-        set_indent(p, left_chars, right_chars)
+        set_indent(p, left_chars, right_chars, size_pt=size)
     run = p.add_run(text)
     # 若系统缺少 font_name 字体，Word 会自动使用回退字体
     set_run_font(run, font_name, size, bold, color)
